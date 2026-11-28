@@ -35,15 +35,17 @@ def parse(ws):
     """見出しが複数行でもよいように、先頭15行から「コード」列と各年の列（最初に出てくるもの＝人口）を探す。"""
     rows = ws.rows
     head = rows[:15]
-    ci = ni = None; yi = {}
+    ci = ni = ki = None; yi = {}
     for h in head:
         for i, c in enumerate(h):
             t = str(c or "")
             if ci is None and "コード" in t:
                 ci = i
-            if ni is None and re.search(r"市区町村|地域|団体名", t):
+            if ni is None and re.fullmatch(r"\s*(市区町村|市区町村名|地域|団体名)\s*", t):
                 ni = i
-            m = re.search(r"(20[2-5][05])", t)
+            if ki is None and "市などの別" in t and len(t) < 12:
+                ki = i
+            m = re.fullmatch(r"\s*(20[2-5][05])\s*年?\s*", t)  # 見出しの「2020年」だけ（表題の文中の年は拾わない）
             if m and int(m.group(1)) not in yi:
                 yi[int(m.group(1))] = i
     if ci is None or 2020 not in yi or 2050 not in yi:
@@ -55,6 +57,9 @@ def parse(ws):
     for r in rows:
         code = re.sub(r"\D", "", str(r[ci] or ""))
         if len(code) < 4 or len(code) > 6:
+            continue
+        # 「市などの別」a＝都道府県、1＝政令市（区と二重になる）は除く
+        if ki is not None and str(r[ki]).strip() in ("a", "1", "1.0"):
             continue
         a, b = oc.num(r[yi[2020]]), oc.num(r[yi[2050]])
         if a is None or b is None:
